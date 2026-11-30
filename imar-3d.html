@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DroneParsel · İmar / 3B Bina Oturumu</title>
+<link rel="stylesheet" href="dp-3d.css">
+<style>body{margin:0;background:#0f1923;color:#fff;font:14px 'Inter',system-ui,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center}
+.c{max-width:420px;padding:24px;text-align:center}.c h1{font-size:20px}.c label{display:inline-block;margin-top:14px;padding:12px 20px;background:#065F46;border-radius:14px;font-weight:700}
+.c input{display:none}.c p{color:#94A3B8;font-size:12px}#err{color:#FBBF24}</style></head>
+<body><div class="c"><h1>🏗 İmar / 3B Bina Oturumu</h1><p>Ana uygulamadan aktarım bulunamadı. GeoJSON veya KML parsel dosyanızı seçin; imar değerlerini kendiniz girip onaylarsınız.</p>
+<label>Dosya seç<input id="f" type="file" accept=".geojson,.json,.kml"></label><p id="err"></p></div>
+<script src="https://cdn.jsdelivr.net/npm/@turf/turf@6.5.0/turf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tmcw/togeojson@5.8.1/dist/togeojson.umd.js"></script>
+<script>
+/* dp-3d.js'in beklediği minimal yüzey: parcels, selId, DP.cur, ntf */
+window.parcels=[];window.selId=null;window.DP={cur:function(){return parcels.find(function(p){return p.id===selId;})||parcels[0]||null;}};
+window.ntf=function(m){document.getElementById('err').textContent=m;};
+document.getElementById('f').addEventListener('change',function(e){
+  var f=e.target.files[0];if(!f)return;
+  f.text().then(function(t){
+    var gj=/\.kml$/i.test(f.name)?toGeoJSON.kml(new DOMParser().parseFromString(t,'text/xml')):JSON.parse(t);
+    var fs=gj.type==='FeatureCollection'?gj.features:gj.type==='Feature'?[gj]:[];
+    parcels=fs.filter(function(x){return x.geometry&&/Polygon/.test(x.geometry.type);}).map(function(x,i){return {id:'p'+i,feature:x,fname:f.name};});
+    if(!parcels.length)throw new Error('Dosyada çokgen (Polygon) parsel bulunamadı');
+    selId=parcels[0].id;document.getElementById('err').textContent='';DP3D.open();
+  }).catch(function(x){document.getElementById('err').textContent='⚠ '+x.message;});
+  e.target.value='';});
+</script>
+<script src="dp-3d.js"></script>
+<script src="dp-3d-plus.js"></script>
+<script src="imar-3d.js"></script>
+<script>
+/* Ana uygulamadan aktarım (imar3d.handoff, 10 dk içinde) varsa dosya seçmeden doğrudan aç; yalnızca onaylı alanlar geçer */
+window.addEventListener('load',function(){try{
+  var h=JSON.parse(localStorage.getItem('imar3d.handoff')||'null');localStorage.removeItem('imar3d.handoff');
+  if(h&&h.halkalar&&Date.now()-h.t<6e5){
+    var g=h.halkalar,fs=g.type==='FeatureCollection'?g.features:g.type==='Feature'?[g]:[{type:'Feature',properties:{},geometry:g}];
+    parcels=fs.filter(function(x){return x.geometry&&/Polygon/.test(x.geometry.type);}).map(function(x,i){return {id:i===0&&h.parselId?String(h.parselId):'p'+i,feature:x,fname:'aktarım',topo:h.topo||null,ada:h.ada,parsel:h.parsel,alan:h.alan,il:h.il,ilce:h.ilce};});
+    if(parcels.length){window.IMAR_PRE={imar:h.imar||null,topo:h.topo||null,pois:h.pois||[],iso:h.iso||null};selId=parcels[0].id;DP3D.open();}
+  }
+}catch(e){document.getElementById('err').textContent='⚠ Aktarım okunamadı: '+e.message;}});
+</script>
+</body></html>
